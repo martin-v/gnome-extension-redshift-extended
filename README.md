@@ -43,9 +43,9 @@ sunrise/sunset cannot be determined.
 
 ## Installation
 
-Requires GNOME Shell 45–50 and GNOME Settings Daemon. Brightness control works
-only on displays supported by GNOME, typically built-in laptop displays; Night
-Light works independently of display brightness support.
+Requires GNOME Shell 45–48, 50, 51, or 52 and GNOME Settings Daemon. Brightness
+control works only on displays supported by GNOME, typically built-in laptop
+displays; Night Light works independently of display brightness support.
 
 Copy this repository to
 `~/.local/share/gnome-shell/extensions/redshift-extended@martin-v/`, then run
