@@ -50,6 +50,15 @@ export default class RedshiftExtendedPreferences extends ExtensionPreferences {
         const temperatureValue = new Gtk.Label({valign: Gtk.Align.CENTER});
         temperatureRow.add_suffix(temperatureValue);
         gnomeGroup.add(temperatureRow);
+        const noonRow = new Adw.ActionRow({
+            title: 'Reactivate Night Light at noon',
+            subtitle: 'Enable Night Light and clear “Disable Until Tomorrow” at 12:00.',
+        });
+        const noonSwitch = new Gtk.Switch({valign: Gtk.Align.CENTER});
+        settings.bind('reactivate-at-noon', noonSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
+        noonRow.add_suffix(noonSwitch);
+        noonRow.activatable_widget = noonSwitch;
+        gnomeGroup.add(noonRow);
         page.add(gnomeGroup);
 
         let updateId = 0;
@@ -96,6 +105,20 @@ export default class RedshiftExtendedPreferences extends ExtensionPreferences {
         });
         page.add(group);
         window.add(page);
+
+        const previewRow = new Adw.ActionRow({
+            title: 'Preview target values',
+            subtitle: 'Apply the targets now; turn off to resume the schedule. The extension must be enabled.',
+        });
+        const previewButton = new Gtk.ToggleButton({valign: Gtk.Align.CENTER});
+        const updatePreviewLabel = () => {
+            previewButton.label = previewButton.active ? 'Stop preview' : 'Preview';
+        };
+        previewButton.connect('notify::active', updatePreviewLabel);
+        settings.bind('preview-targets', previewButton, 'active', Gio.SettingsBindFlags.DEFAULT);
+        updatePreviewLabel();
+        previewRow.add_suffix(previewButton);
+        group.add(previewRow);
 
         for (const [key, title] of [
             ['fade-start-time', 'Start fading at'],

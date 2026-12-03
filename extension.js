@@ -47,6 +47,12 @@ export default class RedshiftExtended extends Extension {
         this._color = new Gio.Settings({schema_id: 'org.gnome.settings-daemon.plugins.color'});
         this._enabled = true;
         this._busy = false;
+        this._pending = false;
+        this._settings.set_boolean('preview-targets', false);
+        this._settingsChangedId = this._settings.connect('changed', (_, key) => {
+            if (['preview-targets', 'target-temperature', 'target-brightness'].includes(key))
+                this._tick();
+        });
         this._schedule = null;
         this._scheduleReadAt = 0;
         this._scheduleChangedId = this._color.connect('changed', (_, key) => {
@@ -66,13 +72,17 @@ export default class RedshiftExtended extends Extension {
         this._enabled = false;
         GLib.source_remove(this._timer);
         this._color.disconnect(this._scheduleChangedId);
+        this._settings.disconnect(this._settingsChangedId);
+        this._settings.set_boolean('preview-targets', false);
         if (!this._busy)
             this._restore().catch(error => console.error(`Redshift Extended: ${error.message}`));
     }
 
     async _tick() {
-        if (this._busy)
+        if (this._busy) {
+            this._pending = true;
             return;
+        }
         this._busy = true;
         try {
             const now = new Date();
@@ -85,6 +95,10 @@ export default class RedshiftExtended extends Extension {
             this._busy = false;
             if (!this._enabled)
                 await this._restore().catch(error => console.error(`Redshift Extended: ${error.message}`));
+            else if (this._pending) {
+                this._pending = false;
+                this._tick();
+            }
         }
     }
 
@@ -94,7 +108,7 @@ export default class RedshiftExtended extends Extension {
             noon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
         const inNoonMinute = now.getHours() === 12 && now.getMinutes() === 0;
         const crossedNoon = this._lastCheck < noon && now >= noon;
-        if ((inNoonMinute || crossedNoon) &&
+        if (this._settings.get_boolean('reactivate-at-noon') && (inNoonMinute || crossedNoon) &&
             this._settings.get_string('last-noon-reset') !== dateKey(noon)) {
             this._color.set_boolean('night-light-enabled', true);
             await setProperty(COLOR, 'DisabledUntilTomorrow', 'b', false);
@@ -104,31 +118,36 @@ export default class RedshiftExtended extends Extension {
     }
 
     async _update(now) {
-        const schedule = await this._getSchedule();
-        const start = hourToMinutes(schedule.from);
-        const end = hourToMinutes(schedule.to);
-        const duration = (end - start + 1440) % 1440 || 1440;
-        const currentTime = now.getHours() * 60 + now.getMinutes();
-        const elapsed = (currentTime - start + 1440) % 1440;
-        const fadeStart = this._settings.get_int('fade-start-time');
-        const targetTime = this._settings.get_int('target-time');
-        const fadeOffset = (fadeStart - start + 1440) % 1440;
-        const targetOffset = (targetTime - start + 1440) % 1440;
-        if (elapsed >= duration || fadeOffset >= duration ||
-            targetOffset >= duration || targetOffset <= fadeOffset ||
-            elapsed < fadeOffset) {
-            await this._restore();
-            return;
+        const preview = this._settings.get_boolean('preview-targets');
+        let progress = 1;
+        if (!preview) {
+            const schedule = await this._getSchedule();
+            const start = hourToMinutes(schedule.from);
+            const end = hourToMinutes(schedule.to);
+            const duration = (end - start + 1440) % 1440 || 1440;
+            const currentTime = now.getHours() * 60 + now.getMinutes();
+            const elapsed = (currentTime - start + 1440) % 1440;
+            const fadeStart = this._settings.get_int('fade-start-time');
+            const targetTime = this._settings.get_int('target-time');
+            const fadeOffset = (fadeStart - start + 1440) % 1440;
+            const targetOffset = (targetTime - start + 1440) % 1440;
+            if (elapsed >= duration || fadeOffset >= duration ||
+                targetOffset >= duration || targetOffset <= fadeOffset ||
+                elapsed < fadeOffset) {
+                await this._restore();
+                return;
+            }
+            progress = Math.min((elapsed - fadeOffset) / (targetOffset - fadeOffset), 1);
         }
 
-        const progress = Math.min((elapsed - fadeOffset) / (targetOffset - fadeOffset), 1);
         let original = this._settings.get_uint('original-temperature');
         if (original === 0) {
             original = await getProperty(COLOR, 'Temperature');
             this._settings.set_uint('original-temperature', original);
         }
+        const targetTemperature = this._settings.get_uint('target-temperature');
         const temperature = Math.round(original +
-            (Math.min(original, this._settings.get_uint('target-temperature')) - original) * progress);
+            ((preview ? targetTemperature : Math.min(original, targetTemperature)) - original) * progress);
         await setProperty(COLOR, 'Temperature', 'u', temperature);
         this._settings.set_uint('applied-temperature', temperature);
 
@@ -141,8 +160,9 @@ export default class RedshiftExtended extends Extension {
                 brightness = current;
                 this._settings.set_int('original-brightness', brightness);
             }
+            const targetBrightness = this._settings.get_int('target-brightness');
             const value = Math.round(brightness +
-                (Math.min(brightness, this._settings.get_int('target-brightness')) - brightness) * progress);
+                ((preview ? targetBrightness : Math.min(brightness, targetBrightness)) - brightness) * progress);
             if (value !== current)
                 await setProperty(SCREEN, 'Brightness', 'i', value);
             this._settings.set_int('applied-brightness', value);

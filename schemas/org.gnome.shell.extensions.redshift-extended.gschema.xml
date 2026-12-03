@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.redshift-extended" path="/org/gnome/shell/extensions/redshift-extended/">
+    <key name="reactivate-at-noon" type="b">
+      <default>true</default>
+      <summary>Reactivate Night Light at noon</summary>
+    </key>
+    <key name="preview-targets" type="b">
+      <default>false</default>
+      <summary>Apply target values immediately</summary>
+    </key>
     <key name="fade-start-time" type="i">
       <range min="0" max="1439"/>
       <default>1380</default>
