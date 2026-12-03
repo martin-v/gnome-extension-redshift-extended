@@ -50,6 +50,7 @@ export default class RedshiftExtended extends Extension {
         this._pending = false;
         this._previewActive = this._settings.get_boolean('preview-night-light-state-saved');
         this._settings.set_boolean('preview-targets', false);
+        this._settings.set_string('preview-status', 'Ready');
         this._settingsChangedId = this._settings.connect('changed', (_, key) => {
             if (['preview-targets', 'target-temperature', 'target-brightness'].includes(key))
                 this._tick();
@@ -91,6 +92,8 @@ export default class RedshiftExtended extends Extension {
             if (this._enabled) {
                 const preview = this._settings.get_boolean('preview-targets');
                 if (preview !== this._previewActive) {
+                    this._settings.set_string('preview-status',
+                        preview ? 'Applying preview…' : 'Restoring previous settings…');
                     if (preview)
                         await this._beginPreview();
                     else
@@ -102,6 +105,8 @@ export default class RedshiftExtended extends Extension {
                 await this._update(now);
         } catch (error) {
             console.error(`Redshift Extended: ${error.message}`);
+            if (this._settings.get_boolean('preview-targets'))
+                this._settings.set_string('preview-status', `Preview failed: ${error.message}`.slice(0, 200));
         } finally {
             this._busy = false;
             if (!this._enabled)
@@ -177,10 +182,15 @@ export default class RedshiftExtended extends Extension {
             if (value !== current)
                 await setProperty(SCREEN, 'Brightness', 'i', value);
             this._settings.set_int('applied-brightness', value);
+            if (preview)
+                this._settings.set_string('preview-status', 'Preview active');
         } catch (error) {
             if (!this._brightnessUnavailable)
                 console.warn(`Redshift Extended: screen brightness unavailable: ${error.message}`);
             this._brightnessUnavailable = true;
+            if (preview)
+                this._settings.set_string('preview-status',
+                    `Color preview active; screen brightness unavailable: ${error.message}`.slice(0, 200));
         }
     }
 
@@ -235,6 +245,7 @@ export default class RedshiftExtended extends Extension {
             this._settings.set_boolean('preview-night-light-state-saved', false);
         }
         this._previewActive = false;
+        this._settings.set_string('preview-status', 'Preview stopped; schedule resumed');
     }
 
     async _restore() {

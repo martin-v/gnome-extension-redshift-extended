@@ -108,17 +108,64 @@ export default class RedshiftExtendedPreferences extends ExtensionPreferences {
 
         const previewRow = new Adw.ActionRow({
             title: 'Preview target values',
-            subtitle: 'Apply the targets now; turn off to resume the schedule. The extension must be enabled.',
+            subtitle: 'Apply targets now; click again to restore and resume the schedule.',
         });
-        const previewButton = new Gtk.ToggleButton({valign: Gtk.Align.CENTER});
-        const updatePreviewLabel = () => {
-            previewButton.label = previewButton.active ? 'Stop preview' : 'Preview';
+        const previewButton = new Gtk.Button({valign: Gtk.Align.CENTER});
+        let responseTimer = 0;
+        const updatePreviewButton = () => {
+            previewButton.label = settings.get_boolean('preview-targets') ? 'Stop preview' : 'Preview';
         };
-        previewButton.connect('notify::active', updatePreviewLabel);
-        settings.bind('preview-targets', previewButton, 'active', Gio.SettingsBindFlags.DEFAULT);
-        updatePreviewLabel();
+        previewButton.connect('clicked', () => {
+            const startPreview = !settings.get_boolean('preview-targets');
+            if (startPreview)
+                settings.set_string('preview-status', 'Requesting preview…');
+            settings.set_boolean('preview-targets', startPreview);
+            updatePreviewButton();
+            if (responseTimer)
+                GLib.source_remove(responseTimer);
+            if (startPreview) {
+                responseTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 3, () => {
+                    responseTimer = 0;
+                    if (settings.get_string('preview-status') === 'Requesting preview…') {
+                        settings.set_boolean('preview-targets', false);
+                        settings.set_string('preview-status',
+                            'Extension did not respond. Ensure it is enabled and reload it.');
+                        updatePreviewButton();
+                    }
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+        });
+        updatePreviewButton();
         previewRow.add_suffix(previewButton);
         group.add(previewRow);
+
+        const previewStatusRow = new Adw.ActionRow({title: 'Preview status'});
+        const previewStatus = new Gtk.Label({
+            label: settings.get_string('preview-status'),
+            valign: Gtk.Align.CENTER,
+            selectable: true,
+        });
+        previewStatusRow.add_suffix(previewStatus);
+        group.add(previewStatusRow);
+
+        const settingsChangedId = settings.connect('changed', (_, key) => {
+            if (key === 'preview-targets')
+                updatePreviewButton();
+            else if (key === 'preview-status') {
+                previewStatus.label = settings.get_string('preview-status');
+                if (responseTimer && previewStatus.label !== 'Requesting preview…') {
+                    GLib.source_remove(responseTimer);
+                    responseTimer = 0;
+                }
+            }
+        });
+        window.connect('close-request', () => {
+            if (responseTimer)
+                GLib.source_remove(responseTimer);
+            settings.disconnect(settingsChangedId);
+            return false;
+        });
 
         for (const [key, title] of [
             ['fade-start-time', 'Start fading at'],

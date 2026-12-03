@@ -13,6 +13,10 @@
       <default>false</default>
       <summary>Whether the original Night Light state is saved for preview</summary>
     </key>
+    <key name="preview-status" type="s">
+      <default>'Ready'</default>
+      <summary>Current preview status or error</summary>
+    </key>
     <key name="preview-original-night-light-enabled" type="b">
       <default>false</default>
       <summary>Night Light state before preview</summary>
