@@ -48,6 +48,7 @@ export default class RedshiftExtended extends Extension {
         this._enabled = true;
         this._busy = false;
         this._pending = false;
+        this._previewActive = this._settings.get_boolean('preview-night-light-state-saved');
         this._settings.set_boolean('preview-targets', false);
         this._settingsChangedId = this._settings.connect('changed', (_, key) => {
             if (['preview-targets', 'target-temperature', 'target-brightness'].includes(key))
@@ -75,7 +76,7 @@ export default class RedshiftExtended extends Extension {
         this._settings.disconnect(this._settingsChangedId);
         this._settings.set_boolean('preview-targets', false);
         if (!this._busy)
-            this._restore().catch(error => console.error(`Redshift Extended: ${error.message}`));
+            this._endPreview().catch(error => console.error(`Redshift Extended: ${error.message}`));
     }
 
     async _tick() {
@@ -87,6 +88,16 @@ export default class RedshiftExtended extends Extension {
         try {
             const now = new Date();
             await this._resetAtNoon(now);
+            if (this._enabled) {
+                const preview = this._settings.get_boolean('preview-targets');
+                if (preview !== this._previewActive) {
+                    if (preview)
+                        await this._beginPreview();
+                    else
+                        await this._endPreview();
+                    this._previewActive = preview;
+                }
+            }
             if (this._enabled)
                 await this._update(now);
         } catch (error) {
@@ -94,7 +105,7 @@ export default class RedshiftExtended extends Extension {
         } finally {
             this._busy = false;
             if (!this._enabled)
-                await this._restore().catch(error => console.error(`Redshift Extended: ${error.message}`));
+                await this._endPreview().catch(error => console.error(`Redshift Extended: ${error.message}`));
             else if (this._pending) {
                 this._pending = false;
                 this._tick();
@@ -118,7 +129,7 @@ export default class RedshiftExtended extends Extension {
     }
 
     async _update(now) {
-        const preview = this._settings.get_boolean('preview-targets');
+        const preview = this._previewActive;
         let progress = 1;
         if (!preview) {
             const schedule = await this._getSchedule();
@@ -197,6 +208,33 @@ export default class RedshiftExtended extends Extension {
         this._schedule = {from, to};
         this._scheduleReadAt = now;
         return this._schedule;
+    }
+
+    async _beginPreview() {
+        if (!this._settings.get_boolean('preview-night-light-state-saved')) {
+            const enabled = this._color.get_boolean('night-light-enabled');
+            const disabledUntilTomorrow = await getProperty(COLOR, 'DisabledUntilTomorrow');
+            this._settings.set_boolean('preview-original-night-light-enabled', enabled);
+            this._settings.set_boolean('preview-original-disabled-until-tomorrow', disabledUntilTomorrow);
+            this._settings.set_boolean('preview-night-light-state-saved', true);
+        }
+
+        await setProperty(COLOR, 'DisabledUntilTomorrow', 'b', false);
+        this._color.set_boolean('night-light-enabled', true);
+    }
+
+    async _endPreview() {
+        await this._restore();
+
+        if (this._settings.get_boolean('preview-night-light-state-saved')) {
+            const enabled = this._settings.get_boolean('preview-original-night-light-enabled');
+            const disabledUntilTomorrow =
+                this._settings.get_boolean('preview-original-disabled-until-tomorrow');
+            this._color.set_boolean('night-light-enabled', enabled);
+            await setProperty(COLOR, 'DisabledUntilTomorrow', 'b', disabledUntilTomorrow);
+            this._settings.set_boolean('preview-night-light-state-saved', false);
+        }
+        this._previewActive = false;
     }
 
     async _restore() {

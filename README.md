@@ -20,11 +20,14 @@ Both times must fall within GNOME's Night Light schedule. The schedule and GNOME
 target temperature can be changed in GNOME Settings.
 
 Use **Preview** in the extension preferences to apply the configured temperature
-and brightness immediately, even outside the scheduled hours. Preview applies
-the exact targets, which may increase brightness or color temperature. Select
-**Stop preview** to resume the schedule; outside the scheduled fade, the
-previous values are restored if they have not been changed elsewhere. The
-extension must be enabled, and preview is cleared when it is disabled.
+and brightness immediately, even outside the scheduled hours. If Night Light
+was disabled, preview enables it and clears “Disable Until Tomorrow” so the
+temperature change is visible, then restores that previous Night Light state
+when preview stops. Preview applies the exact targets, which may increase
+brightness or color temperature. Select **Stop preview** to resume the
+schedule; outside the scheduled fade, the previous display values are restored
+if they have not been changed elsewhere. The extension must be enabled, and
+preview is cleared when it is disabled.
 
 GNOME Night Light must be enabled for its color temperature adjustment to be
 visible. Manually disabling Night Light remains in effect until it is
@@ -43,7 +46,7 @@ sunrise/sunset cannot be determined.
 
 ## Installation
 
-Requires GNOME Shell 45–48, 50, 51, or 52 and GNOME Settings Daemon. Brightness
+Requires GNOME Shell 48–52 and GNOME Settings Daemon. Brightness
 control works only on displays supported by GNOME, typically built-in laptop
 displays; Night Light works independently of display brightness support.
 

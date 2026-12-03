@@ -9,6 +9,18 @@
       <default>false</default>
       <summary>Apply target values immediately</summary>
     </key>
+    <key name="preview-night-light-state-saved" type="b">
+      <default>false</default>
+      <summary>Whether the original Night Light state is saved for preview</summary>
+    </key>
+    <key name="preview-original-night-light-enabled" type="b">
+      <default>false</default>
+      <summary>Night Light state before preview</summary>
+    </key>
+    <key name="preview-original-disabled-until-tomorrow" type="b">
+      <default>false</default>
+      <summary>Disable until tomorrow state before preview</summary>
+    </key>
     <key name="fade-start-time" type="i">
       <range min="0" max="1439"/>
       <default>1380</default>
