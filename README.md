@@ -34,7 +34,7 @@ sunrise/sunset cannot be determined.
 
 ## Installation
 
-Requires GNOME Shell 45–48 and GNOME Settings Daemon. Brightness control works
+Requires GNOME Shell 45–50 and GNOME Settings Daemon. Brightness control works
 only on displays supported by GNOME, typically built-in laptop displays; Night
 Light works independently of display brightness support.
 
