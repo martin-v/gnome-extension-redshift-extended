@@ -33,6 +33,20 @@ async function setProperty(service, property, type, value) {
         null);
 }
 
+function dbusMethodCall(interfaceName, method, parameters, replyType) {
+    return new Promise((resolve, reject) => {
+        Gio.DBus.session.call(COLOR[0], COLOR[1], interfaceName,
+            method, parameters, replyType, Gio.DBusCallFlags.NONE, 3000, null,
+            (connection, result) => {
+                try {
+                    resolve(connection.call_finish(result));
+                } catch (error) {
+                    reject(error);
+                }
+            });
+    });
+}
+
 function dateKey(date) {
     return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
@@ -48,11 +62,12 @@ export default class RedshiftExtended extends Extension {
         this._enabled = true;
         this._busy = false;
         this._pending = false;
-        this._previewActive = this._settings.get_boolean('preview-night-light-state-saved');
+        this._previewActive = this._settings.get_boolean('preview-targets');
         this._settings.set_boolean('preview-targets', false);
         this._settings.set_string('preview-status', 'Ready');
         this._settingsChangedId = this._settings.connect('changed', (_, key) => {
-            if (['preview-targets', 'target-temperature', 'target-brightness'].includes(key))
+            if (['preview-targets', 'target-temperature', 'target-brightness',
+                'fade-start-time', 'target-time'].includes(key))
                 this._tick();
         });
         this._schedule = null;
@@ -156,15 +171,17 @@ export default class RedshiftExtended extends Extension {
             progress = Math.min((elapsed - fadeOffset) / (targetOffset - fadeOffset), 1);
         }
 
+        if (preview)
+            await this._forceNightLight();
         let original = this._settings.get_uint('original-temperature');
         if (original === 0) {
-            original = await getProperty(COLOR, 'Temperature');
+            original = this._color.get_uint('night-light-temperature');
             this._settings.set_uint('original-temperature', original);
         }
         const targetTemperature = this._settings.get_uint('target-temperature');
         const temperature = Math.round(original +
             ((preview ? targetTemperature : Math.min(original, targetTemperature)) - original) * progress);
-        await setProperty(COLOR, 'Temperature', 'u', temperature);
+        this._color.set_uint('night-light-temperature', temperature);
         this._settings.set_uint('applied-temperature', temperature);
 
         try {
@@ -231,6 +248,15 @@ export default class RedshiftExtended extends Extension {
 
         await setProperty(COLOR, 'DisabledUntilTomorrow', 'b', false);
         this._color.set_boolean('night-light-enabled', true);
+        await this._forceNightLight();
+    }
+
+    async _forceNightLight() {
+        try {
+            await dbusMethodCall(COLOR[2], 'NightLightPreview', new GLib.Variant('(u)', [120]), null);
+        } catch (error) {
+            console.warn(`Redshift Extended: could not force Night Light: ${error.message}`);
+        }
     }
 
     async _endPreview() {
@@ -252,14 +278,10 @@ export default class RedshiftExtended extends Extension {
         const original = this._settings.get_uint('original-temperature');
         const applied = this._settings.get_uint('applied-temperature');
         if (original !== 0) {
-            try {
-                if (await getProperty(COLOR, 'Temperature') === applied)
-                    await setProperty(COLOR, 'Temperature', 'u', original);
-                this._settings.set_uint('original-temperature', 0);
-                this._settings.set_uint('applied-temperature', 0);
-            } catch (error) {
-                console.error(`Redshift Extended: could not restore GNOME color temperature: ${error.message}`);
-            }
+            if (this._color.get_uint('night-light-temperature') === applied)
+                this._color.set_uint('night-light-temperature', original);
+            this._settings.set_uint('original-temperature', 0);
+            this._settings.set_uint('applied-temperature', 0);
         }
 
         const brightness = this._settings.get_int('original-brightness');
